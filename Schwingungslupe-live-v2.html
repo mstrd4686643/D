@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schwingungslupe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: Messgerät. Bild oben, darunter Signalspur, dann Regler. Ein dunkles Thema, bewusst. */
+:root{
+  color-scheme:dark;
+  --bg:#12161c; --panel:#1b212a; --line:#2c3541; --text:#e8ecf1; --muted:#93a0b0; --accent:#ffb347; --accent-ink:#231606;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 var(--sans)}
+main{max-width:560px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{font-size:1.15rem;font-weight:600;margin:0;letter-spacing:.01em}
+.sub{color:var(--muted);font-size:.8rem;font-family:var(--mono)}
+</style>
+<header>
+  <h1>Schwingungslupe</h1>
+  <span class="sub">v2 · mit Live-Kamera</span>
+</header>
+
+<style>
+.stage{position:relative;background:#000;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#out{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain;background:#000}
+.badge{position:absolute;left:8px;top:8px;background:rgba(18,22,28,.78);border-radius:6px;padding:3px 8px;font:500 .72rem var(--mono);color:var(--text)}
+.badge.right{left:auto;right:8px}
+#tap{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.5);border:0;font-weight:600;width:100%}
+video{display:none}
+</style>
+<div class="stage">
+  <canvas id="out" width="320" height="240" aria-label="Verstärktes Bild"></canvas>
+  <span class="badge" id="srcBadge">Demo-Szene (synthetisch)</span>
+  <span class="badge right" id="fps">– fps</span>
+  <button id="tap" type="button">Tippen zum Abspielen</button>
+</div>
+<video id="vid" playsinline muted loop></video>
+
+<style>
+.sources{display:flex;flex-wrap:wrap;gap:8px}
+.btn{flex:1 1 auto;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-weight:500;text-align:center;display:inline-flex;align-items:center;justify-content:center}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn[hidden]{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#status{color:var(--muted);font-size:.86rem;margin:0;min-height:1.3em}
+</style>
+<div class="sources">
+  <button class="btn primary" id="btnLive" type="button" hidden>Kamera live</button>
+  <button class="btn" id="btnFlip" type="button" hidden>Kamera wechseln</button>
+  <label class="btn" id="lblRec" for="fileRec">Video aufnehmen</label>
+  <label class="btn" for="filePick">Video wählen</label>
+  <button class="btn" id="btnDemo" type="button">Demo</button>
+  <input class="sr" id="fileRec" type="file" accept="video/*" capture="environment">
+  <input class="sr" id="filePick" type="file" accept="video/*">
+</div>
+<p id="status"></p>
+
+<style>
+.trace{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.trace-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.8rem;color:var(--muted)}
+#freq{font:500 1rem var(--mono);color:var(--accent);font-variant-numeric:tabular-nums}
+#trace{width:100%;height:64px;display:block}
+</style>
+<section class="trace" aria-label="Signal">
+  <div class="trace-head"><span>Signal im Frequenzband, Bildmittel, letzte 10 s</span><span id="freq">–</span></div>
+  <canvas id="trace" width="520" height="64"></canvas>
+</section>
+
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:12px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.row label{font-size:.9rem}
+.row output{font:500 .9rem var(--mono);font-variant-numeric:tabular-nums;color:var(--accent)}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent);height:32px}
+.check{display:flex;gap:10px;align-items:center;font-size:.9rem;min-height:36px}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+</style>
+<section class="panel" aria-label="Einstellungen">
+  <div class="seg" role="group" aria-label="Voreinstellung">
+    <button type="button" data-preset="puls" aria-pressed="true">Puls</button>
+    <button type="button" data-preset="atmung" aria-pressed="false">Atmung</button>
+    <button type="button" data-preset="vibration" aria-pressed="false">Vibration</button>
+  </div>
+  <div class="row"><label for="alpha">Verstärkung</label><output id="alphaV" for="alpha"></output>
+    <input id="alpha" type="range" min="1" max="150" step="1"></div>
+  <div class="row"><label for="flo">Untere Frequenz</label><output id="floV" for="flo"></output>
+    <input id="flo" type="range" min="0.1" max="10" step="0.05"></div>
+  <div class="row"><label for="fhi">Obere Frequenz</label><output id="fhiV" for="fhi"></output>
+    <input id="fhi" type="range" min="0.2" max="14" step="0.05"></div>
+  <div class="row"><label for="size">Räumliche Feinheit</label><output id="sizeV" for="size"></output>
+    <input id="size" type="range" min="12" max="128" step="4"></div>
+  <label class="check" for="chroma"><input id="chroma" type="checkbox"> Farbänderungen mitverstärken</label>
+  <label class="check" for="on"><input id="on" type="checkbox" checked> Verstärkung an (aus = Original)</label>
+</section>
+
+<style>
+.notes{color:var(--muted);font-size:.86rem;max-width:65ch}
+.notes p{margin:0 0 8px}
+.notes b{color:var(--text);font-weight:500}
+</style>
+<section class="notes">
+  <p><b>So klappt es:</b> Handy fest abstellen oder anlehnen, gleichmäßiges Licht, Motiv ruhig halten. Jede Bewegung der Kamera wird mitverstärkt.</p>
+  <p><b>Puls:</b> Gesicht oder Handfläche bildfüllend, 0,8–2 Hz entsprechen 48–120 Schlägen pro Minute. <b>Vibration:</b> Bei 30 Bildern pro Sekunde sind höchstens etwa 14 Hz sichtbar.</p>
+  <p>Verfahren nach Wu et al., MIT CSAIL, SIGGRAPH 2012 (lineare Variante): räumlich glätten, jeden Bildpunkt zeitlich bandpassfiltern, das Ergebnis verstärkt zum Original addieren. Alles wird auf dem Gerät gerechnet, kein Bild verlässt den Browser.</p>
+</section>
+
+</main>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var out=$('out'), octx=out.getContext('2d');
+var vid=$('vid'), statusEl=$('status'), tap=$('tap');
+
+// Arbeitsflächen
+var mid=document.createElement('canvas'), mctx=mid.getContext('2d');
+var work=document.createElement('canvas'), wctx=work.getContext('2d',{willReadFrequently:true});
+var pc=document.createElement('canvas'), pctx=pc.getContext('2d');
+var nc=document.createElement('canvas'), nctx=nc.getContext('2d');
+var demo=document.createElement('canvas'); demo.width=320; demo.height=240; var dctx=demo.getContext('2d');
+
+var P={alpha:60,flo:0.8,fhi:2,size:24,chroma:true,on:true};
+var PRESETS={
+  puls:{alpha:60,flo:0.8,fhi:2,size:24,chroma:true},
+  atmung:{alpha:20,flo:0.15,fhi:0.6,size:64,chroma:false},
+  vibration:{alpha:25,flo:2,fhi:8,size:96,chroma:false}
+};
+
+var src=null, kind='demo', srcW=320, srcH=240, stream=null, facing='environment', blobUrl=null;
+var w=0,h=0,lp1=null,lp2=null,pos=null,neg=null,fresh=true;
+var lastT=-1,lastCT=-1,lastWall=0,fpsEma=0;
+var trace=[];
+
+function say(t){statusEl.textContent=t||''}
+
+function setSource(el,k,sw,sh,label){
+  src=el; kind=k; srcW=sw; srcH=sh;
+  var s=Math.min(1,720/Math.max(sw,sh));
+  out.width=Math.max(2,Math.round(sw*s)); out.height=Math.max(2,Math.round(sh*s));
+  $('srcBadge').textContent=label;
+  layout(); lastT=-1; lastCT=-1; trace.length=0;
+}
+
+function layout(){
+  var n=P.size, a=srcW/srcH;
+  w=a>=1?n:Math.max(4,Math.round(n*a));
+  h=a>=1?Math.max(4,Math.round(n/a)):n;
+  work.width=pc.width=nc.width=w; work.height=pc.height=nc.height=h;
+  mid.width=Math.min(srcW,w*3); mid.height=Math.min(srcH,h*3);
+  mctx.imageSmoothingEnabled=wctx.imageSmoothingEnabled=true;
+  mctx.imageSmoothingQuality=wctx.imageSmoothingQuality='high';
+  lp1=new Float32Array(w*h*3); lp2=new Float32Array(w*h*3);
+  pos=pctx.createImageData(w,h); neg=nctx.createImageData(w,h);
+  for(var i=3;i<pos.data.length;i+=4){pos.data[i]=255;neg.data[i]=255}
+  fresh=true;
+}
+
+function drawDemo(t){
+  var c=dctx, s=Math.sin;
+  c.fillStyle='#39424e'; c.fillRect(0,0,320,240);
+  // "Gesicht": Farbe pulsiert um 2 Stufen bei 1,1 Hz
+  var p=Math.round(2*s(2*Math.PI*1.1*t));
+  c.fillStyle='rgb('+(196+p)+','+(150+p)+','+(128)+')';
+  c.beginPath(); c.ellipse(90,105,52,68,0,0,7); c.fill();
+  c.fillStyle='#5a4638'; c.fillRect(60,88,18,5); c.fillRect(102,88,18,5); c.fillRect(74,138,32,4);
+  // "Brustkorb": hebt sich um 0,6 px bei 0,3 Hz
+  var b=0.6*s(2*Math.PI*0.3*t);
+  c.fillStyle='#6f8fb3'; c.fillRect(30,196-b,120,44+b);
+  // "Saite": schwingt um 0,4 px bei 4 Hz
+  c.strokeStyle='#f2f2f2'; c.lineWidth=2; c.beginPath();
+  for(var y=20;y<=220;y+=10){var x=245+0.4*Math.sin(Math.PI*(y-20)/200)*s(2*Math.PI*4*t); if(y===20)c.moveTo(x,y); else c.lineTo(x,y)}
+  c.stroke();
+  c.fillStyle='#93a0b0'; c.fillRect(238,14,14,6); c.fillRect(238,220,14,6);
+}
+
+function step(dt){
+  mctx.drawImage(src,0,0,mid.width,mid.height);
+  wctx.drawImage(mid,0,0,w,h);
+  var d=wctx.getImageData(0,0,w,h).data, n=w*h;
+  if(fresh){
+    for(var q=0,r=0;q<n;q++,r+=3){var o=q*4; lp1[r]=lp2[r]=d[o]; lp1[r+1]=lp2[r+1]=d[o+1]; lp1[r+2]=lp2[r+2]=d[o+2]}
+    fresh=false;
+  }
+  var a1=1-Math.exp(-2*Math.PI*P.fhi*dt), a2=1-Math.exp(-2*Math.PI*P.flo*dt);
+  var al=P.alpha, ch=P.chroma?1:0.1, pd=pos.data, nd=neg.data, sum=0;
+  for(var i=0,k=0,j=0;i<n;i++,k+=3,j+=4){
+    var b0=(lp1[k]+=a1*(d[j]-lp1[k]))-(lp2[k]+=a2*(d[j]-lp2[k]));
+    var b1=(lp1[k+1]+=a1*(d[j+1]-lp1[k+1]))-(lp2[k+1]+=a2*(d[j+1]-lp2[k+1]));
+    var b2=(lp1[k+2]+=a1*(d[j+2]-lp1[k+2]))-(lp2[k+2]+=a2*(d[j+2]-lp2[k+2]));
+    var y=0.299*b0+0.587*b1+0.114*b2; sum+=b1;
+    var v0=al*(y+ch*(b0-y)), v1=al*(y+ch*(b1-y)), v2=al*(y+ch*(b2-y));
+    pd[j]=v0>0?v0:0; nd[j]=v0<0?-v0:0;
+    pd[j+1]=v1>0?v1:0; nd[j+1]=v1<0?-v1:0;
+    pd[j+2]=v2>0?v2:0; nd[j+2]=v2<0?-v2:0;
+  }
+  var W=out.width,H=out.height;
+  octx.globalCompositeOperation='source-over';
+  octx.drawImage(src,0,0,W,H);
+  if(P.on){
+    pctx.putImageData(pos,0,0); nctx.putImageData(neg,0,0);
+    octx.imageSmoothingEnabled=true;
+    octx.globalCompositeOperation='lighter'; octx.drawImage(pc,0,0,W,H);      // + positive Anteile
+    octx.fillStyle='#fff';
+    octx.globalCompositeOperation='difference'; octx.fillRect(0,0,W,H);       // invertieren
+    octx.globalCompositeOperation='lighter'; octx.drawImage(nc,0,0,W,H);      // − negative Anteile
+    octx.globalCompositeOperation='difference'; octx.fillRect(0,0,W,H);       // zurück
+    octx.globalCompositeOperation='source-over';
+  }
+  return sum/n;
+}
+
+function frame(){
+  requestAnimationFrame(frame);
+  if(!src) return;
+  var wall=performance.now()/1000, t;
+  if(kind==='demo'){ t=wall; drawDemo(t); }
+  else{
+    if(vid.readyState<2||vid.paused) return;
+    var ct=vid.currentTime; if(ct===lastCT) return; lastCT=ct;
+    t=kind==='file'?ct:wall;
+  }
+  var dt=t-lastT; lastT=t;
+  if(!(dt>0)||dt>0.5){fresh=true; dt=1/30; trace.length=0}
+  var m=step(dt);
+  if(lastWall){var f=1/Math.max(1e-3,wall-lastWall); fpsEma=fpsEma?fpsEma*0.9+f*0.1:f}
+  lastWall=wall;
+  trace.push(wall,m);
+  while(trace.length&&wall-trace[0]>10) trace.splice(0,2);
+}
+
+// Signalspur und Frequenzschätzung, 4-mal pro Sekunde
+var tc=$('trace'), tctx=tc.getContext('2d');
+function drawTrace(){
+  var dpr=Math.min(2,window.devicePixelRatio||1), cw=tc.clientWidth||520;
+  if(tc.width!==Math.round(cw*dpr)){tc.width=Math.round(cw*dpr); tc.height=Math.round(64*dpr)}
+  var W=tc.width,H=tc.height; tctx.clearRect(0,0,W,H);
+  tctx.strokeStyle='#2c3541'; tctx.lineWidth=1; tctx.beginPath(); tctx.moveTo(0,H/2); tctx.lineTo(W,H/2); tctx.stroke();
+  $('fps').textContent=fpsEma?Math.round(fpsEma)+' fps':'– fps';
+  var n=trace.length/2; if(n<8){$('freq').textContent='–'; return}
+  var t1=trace[trace.length-2], mx=1e-6, i;
+  for(i=1;i<trace.length;i+=2) mx=Math.max(mx,Math.abs(trace[i]));
+  tctx.strokeStyle='#ffb347'; tctx.lineWidth=1.5*dpr; tctx.lineJoin='round'; tctx.beginPath();
+  var cross=[], x=0, y=0;
+  for(i=0;i<trace.length;i+=2){
+    x=W-(t1-trace[i])/10*W; y=H/2-trace[i+1]/mx*(H/2-4*dpr);
+    if(i===0) tctx.moveTo(x,y); else tctx.lineTo(x,y);
+    if(i>=2&&trace[i-1]<0&&trace[i+1]>=0) cross.push(trace[i]);
+  }
+  tctx.stroke();
+  tctx.fillStyle='#ffb347'; tctx.beginPath(); tctx.arc(x-2*dpr,y,3*dpr,0,7); tctx.fill();
+  if(cross.length>=3&&mx>0.02){
+    var hz=(cross.length-1)/(cross[cross.length-1]-cross[0]);
+    $('freq').textContent=hz.toFixed(2).replace('.',',')+' Hz · '+Math.round(hz*60)+'/min';
+  } else $('freq').textContent='–';
+}
+setInterval(drawTrace,250);
+
+// Quellen
+function stopAll(){
+  if(stream){stream.getTracks().forEach(function(t){t.stop()}); stream=null}
+  vid.pause(); vid.srcObject=null; vid.removeAttribute('src');
+  if(blobUrl){URL.revokeObjectURL(blobUrl); blobUrl=null}
+  tap.style.display='none'; $('btnFlip').hidden=true;
+}
+function startDemo(){stopAll(); setSource(demo,'demo',320,240,'Demo-Szene (synthetisch)'); say('Demo: Farbe des Ovals pulsiert mit 1,1 Hz, die Saite schwingt mit 4 Hz, beides kaum sichtbar. Probier die Voreinstellungen.')}
+function playVid(){
+  var p=vid.play();
+  if(p&&p.catch) p.catch(function(){tap.style.display='flex'});
+}
+tap.addEventListener('click',function(){tap.style.display='none'; vid.play().catch(function(){tap.style.display='flex'})});
+
+function useFile(file){
+  if(!file) return;
+  stopAll();
+  blobUrl=URL.createObjectURL(file);
+  vid.onloadedmetadata=function(){
+    if(!vid.videoWidth){say('Dieses Videoformat kann der Browser nicht abspielen. Versuch ein MP4.'); startDemo(); return}
+    setSource(vid,'file',vid.videoWidth,vid.videoHeight,'Video, Endlosschleife');
+    say('Das Video läuft in Schleife und wird beim Abspielen verstärkt.');
+    playVid();
+  };
+  vid.onerror=function(){say('Das Video ließ sich nicht laden. Versuch ein MP4 oder eine kürzere Aufnahme.')};
+  vid.loop=true; vid.src=blobUrl; vid.load();
+}
+$('fileRec').addEventListener('change',function(e){useFile(e.target.files[0]); e.target.value=''});
+$('filePick').addEventListener('change',function(e){useFile(e.target.files[0]); e.target.value=''});
+$('btnDemo').addEventListener('click',startDemo);
+
+function startLive(){
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){
+    say('Dieser Browser gibt die Kamera für lokal geöffnete Dateien nicht frei. Öffne die Datei in Chrome über die Adresszeile (file:///sdcard/Download/…) oder nimm ein Video auf.');
+    return;
+  }
+  stopAll(); say('Kamera wird geöffnet …');
+  navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}}})
+  .then(function(s){
+    stream=s; vid.onerror=null;
+    vid.onloadedmetadata=function(){
+      setSource(vid,'live',vid.videoWidth,vid.videoHeight,'Kamera live');
+      $('btnFlip').hidden=false; say('Live. Handy ruhig abstellen, dann pendelt sich der Filter in wenigen Sekunden ein.');
+      playVid();
+    };
+    vid.srcObject=s;
+  })
+  .catch(function(err){
+    say('Die Kamera wurde nicht freigegeben ('+(err&&err.name||'Fehler')+'). Erlaube den Kamerazugriff für den Browser oder nimm stattdessen ein Video auf.');
+    startDemoKeepStatus();
+  });
+}
+function startDemoKeepStatus(){var s=statusEl.textContent; startDemo(); say(s)}
+$('btnLive').addEventListener('click',startLive);
+$('btnFlip').addEventListener('click',function(){facing=facing==='environment'?'user':'environment'; startLive()});
+
+// Live-Kamera nur anbieten, wo der Browser sie zulässt (nicht in eingebetteten Ansichten)
+var framed=false; try{framed=window.self!==window.top}catch(e){framed=true}
+var canLive=!framed;
+if(canLive){$('btnLive').hidden=false}
+
+// Regler
+function fmt(v,d){return Number(v).toFixed(d).replace('.',',')}
+function show(){
+  $('alpha').value=P.alpha; $('flo').value=P.flo; $('fhi').value=P.fhi; $('size').value=P.size;
+  $('chroma').checked=P.chroma; $('on').checked=P.on;
+  $('alphaV').textContent=P.alpha+'×';
+  $('floV').textContent=fmt(P.flo,2)+' Hz'; $('fhiV').textContent=fmt(P.fhi,2)+' Hz';
+  $('sizeV').textContent=P.size+' px';
+}
+function clearPreset(){document.querySelectorAll('.seg button').forEach(function(b){b.setAttribute('aria-pressed','false')})}
+$('alpha').addEventListener('input',function(e){P.alpha=+e.target.value; clearPreset(); show()});
+$('flo').addEventListener('input',function(e){P.flo=+e.target.value; if(P.fhi<P.flo+0.1)P.fhi=Math.min(14,P.flo+0.1); clearPreset(); show()});
+$('fhi').addEventListener('input',function(e){P.fhi=+e.target.value; if(P.flo>P.fhi-0.1)P.flo=Math.max(0.1,P.fhi-0.1); clearPreset(); show()});
+$('size').addEventListener('input',function(e){P.size=+e.target.value; clearPreset(); show(); layout()});
+$('chroma').addEventListener('change',function(e){P.chroma=e.target.checked});
+$('on').addEventListener('change',function(e){P.on=e.target.checked});
+document.querySelectorAll('.seg button').forEach(function(b){
+  b.addEventListener('click',function(){
+    var p=PRESETS[b.dataset.preset]; P.alpha=p.alpha;P.flo=p.flo;P.fhi=p.fhi;P.size=p.size;P.chroma=p.chroma;
+    clearPreset(); b.setAttribute('aria-pressed','true'); show(); layout();
+  });
+});
+
+show(); startDemo();
+if(!canLive) say('Live-Kamera ist in dieser eingebetteten Ansicht gesperrt. Tippe auf „Video aufnehmen“: Die Aufnahme wird beim Abspielen in Echtzeit verstärkt. Bis dahin läuft die Demo.');
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
