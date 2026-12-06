@@ -32,7 +32,7 @@ h1{font-size:1.15rem;font-weight:600;margin:0;letter-spacing:.01em}
 </style>
 <header>
   <h1>Schwingungslupe</h1>
-  <span class="sub">v5 · bis 60 Hz</span>
+  <span class="sub">v6 · MIT-Verfahren</span>
 </header>
 
 <style>
@@ -102,22 +102,49 @@ video{display:none}
 .row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent);height:32px}
 .check{display:flex;gap:10px;align-items:center;font-size:.9rem;min-height:36px}
 .check input{width:20px;height:20px;accent-color:var(--accent)}
+.seg.two{grid-template-columns:1fr 1fr;grid-column:1/-1}
+.seg.two button{font-size:.85rem;padding:4px 6px}
+.row select{grid-column:1/-1;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;width:100%}
+.row[hidden]{display:none}
+#filtNote{margin:-6px 0 0;font-size:.82rem;color:var(--muted);min-height:1.2em}
 </style>
 <section class="panel" aria-label="Einstellungen">
-  <div class="seg" role="group" aria-label="Voreinstellung">
+  <div class="seg" id="segPreset" role="group" aria-label="Voreinstellung">
     <button type="button" data-preset="puls" aria-pressed="true">Puls</button>
     <button type="button" data-preset="atmung" aria-pressed="false">Atmung</button>
     <button type="button" data-preset="vibration" aria-pressed="false">Vibration</button>
   </div>
-  <div class="row"><label for="alpha">Verstärkung</label><output id="alphaV" for="alpha"></output>
+  <div class="row"><label id="lblMode">Räumliche Zerlegung</label><span></span>
+    <div class="seg two" id="segMode" role="group" aria-labelledby="lblMode">
+      <button type="button" data-mode="gauss" aria-pressed="true">Farbe · Gauß-Stufe</button>
+      <button type="button" data-mode="lpyr" aria-pressed="false">Bewegung · Laplace-Pyramide</button>
+    </div></div>
+  <div class="row"><label for="filter">Zeitfilter</label><span></span>
+    <select id="filter">
+      <option value="butter">Butterworth 1. Ordnung (live)</option>
+      <option value="iir">IIR, zwei Tiefpässe (live)</option>
+      <option value="ideal">Idealer Bandpass (nur Video)</option>
+    </select></div>
+  <p id="filtNote"></p>
+  <div class="row"><label for="alpha">Verstärkung α</label><output id="alphaV" for="alpha"></output>
     <input id="alpha" type="range" min="1" max="150" step="1"></div>
   <div class="row"><label for="flo">Untere Frequenz</label><output id="floV" for="flo"></output>
     <input id="flo" type="range" min="0.1" max="59.5" step="0.05"></div>
   <div class="row"><label for="fhi">Obere Frequenz</label><output id="fhiV" for="fhi"></output>
     <input id="fhi" type="range" min="0.2" max="60" step="0.05"></div>
-  <div class="row"><label for="size">Räumliche Feinheit</label><output id="sizeV" for="size"></output>
-    <input id="size" type="range" min="12" max="128" step="4"></div>
-  <label class="check" for="chroma"><input id="chroma" type="checkbox"> Farbänderungen mitverstärken</label>
+  <div class="row" id="rowLevel"><label for="level">Gauß-Stufe</label><output id="levelV" for="level"></output>
+    <input id="level" type="range" min="1" max="6" step="1"></div>
+  <div class="row" id="rowLambda"><label for="lambda">Grenzwellenlänge λc</label><output id="lambdaV" for="lambda"></output>
+    <input id="lambda" type="range" min="2" max="120" step="1"></div>
+  <div class="row"><label for="chroma">Farbanteil (Chroma)</label><output id="chromaV" for="chroma"></output>
+    <input id="chroma" type="range" min="0" max="1" step="0.05"></div>
+  <div class="row"><label for="procN">Rechenauflösung</label><span></span>
+    <select id="procN">
+      <option value="160">160 px (schnell)</option>
+      <option value="240">240 px</option>
+      <option value="320">320 px</option>
+      <option value="480">480 px (langsam)</option>
+    </select></div>
   <label class="check" for="on"><input id="on" type="checkbox" checked> Verstärkung an (aus = Original)</label>
 </section>
 
@@ -128,8 +155,9 @@ video{display:none}
 </style>
 <section class="notes">
   <p><b>So klappt es:</b> Handy fest abstellen oder anlehnen, gleichmäßiges Licht, Motiv ruhig halten. Jede Bewegung der Kamera wird mitverstärkt.</p>
-  <p><b>Puls:</b> Gesicht oder Handfläche bildfüllend, 0,8–2 Hz entsprechen 48–120 Schlägen pro Minute. <b>Vibration:</b> Messbar ist höchstens die halbe Bildrate: bei 30 Bildern pro Sekunde etwa 15 Hz, bei 60 etwa 30 Hz. Für 60 Hz braucht die Kamera mindestens 120 Bilder pro Sekunde; die Frequenzliste zeigt an, wie weit die aktuelle Bildrate reicht.</p>
-  <p>Verfahren nach Wu et al., MIT CSAIL, SIGGRAPH 2012 (lineare Variante): räumlich glätten, jeden Bildpunkt zeitlich bandpassfiltern, das Ergebnis verstärkt zum Original addieren. Alles wird auf dem Gerät gerechnet, kein Bild verlässt den Browser.</p>
+  <p><b>Verfahren:</b> Eulerian Video Magnification nach Wu, Rubinstein, Shih, Guttag, Durand und Freeman (MIT CSAIL, SIGGRAPH 2012). Das Bild wird in YIQ umgerechnet und räumlich zerlegt: für Farbe auf eine Gauß-Stufe verkleinert, für Bewegung in eine Laplace-Pyramide. Jede Stufe wird zeitlich bandpassgefiltert und verstärkt. Bei der Pyramide begrenzt λc die Verstärkung feiner Stufen; die feinste Stufe und der Rest bleiben unverstärkt, wie im Original.</p>
+  <p><b>Zeitfilter:</b> Butterworth und IIR laufen live. Der ideale Bandpass schneidet das Band exakt aus, braucht dafür aber das ganze Video: Er rechnet beim ersten Durchlauf und zeigt das Ergebnis ab dem zweiten.</p>
+  <p><b>Bildrate:</b> Messbar ist höchstens die halbe Bildrate: bei 30 Bildern pro Sekunde etwa 15 Hz, bei 60 etwa 30 Hz. Alles wird auf dem Gerät gerechnet, kein Bild verlässt den Browser.</p>
 </section>
 
 </main>
@@ -147,27 +175,112 @@ var pc=document.createElement('canvas'), pctx=pc.getContext('2d');
 var nc=document.createElement('canvas'), nctx=nc.getContext('2d');
 var demo=document.createElement('canvas'); demo.width=320; demo.height=240; var dctx=demo.getContext('2d',{willReadFrequently:true});
 
-var P={alpha:60,flo:0.8,fhi:2,size:24,chroma:true,on:true};
+var P={mode:'gauss',filter:'butter',alpha:50,flo:0.8,fhi:2,level:4,lambda:16,chroma:1,procN:320,on:true};
+// Werte in Anlehnung an die Beispiele der MIT-Veröffentlichung
 var PRESETS={
-  puls:{alpha:60,flo:0.8,fhi:2,size:24,chroma:true},
-  atmung:{alpha:20,flo:0.15,fhi:0.6,size:64,chroma:false},
-  vibration:{alpha:25,flo:2,fhi:60,size:96,chroma:false}
+  puls:{mode:'gauss',alpha:50,flo:0.8,fhi:2,level:4,chroma:1},
+  atmung:{mode:'lpyr',alpha:10,flo:0.2,fhi:0.7,lambda:16,chroma:0.1},
+  vibration:{mode:'lpyr',alpha:25,flo:2,fhi:60,lambda:16,chroma:0.1}
 };
 
-var src=null, kind='demo', srcW=320, srcH=240, stream=null, facing='environment', blobUrl=null;
-var w=0,h=0,lp1=null,lp2=null,pos=null,neg=null,fresh=true;
-var lastT=-1,lastCT=-1,lastWall=0,fpsEma=0;
+var src=null, kind='demo', srcW=320, srcH=240, stream=null, facing='environment', blobUrl=null, srcId=0;
+var pw=0,ph=0,sw=0,sh=0,sn=0,lv=[],G=[],R=[],T=[],tmp=null,alv=[];
+var yiq=null,S=null,bp=null,lp1=null,lp2=null,xprev=null,outA=null,pos=null,neg=null,fresh=true;
+var idl={key:'',ok:false,done:false,K:0,k0:0,T:0,A:null,B:null,acc:0,ck:null,sk:null};
+var lastT=-1,lastWall=0,fpsEma=0,dwEma=0,dtEst=1/30,gen=0;
 var trace=[];
 var NB=5, NSIG=NB*NB*3, HIST_S=20, hist=[], bidx=null, brx=null, bry=null, bcnt=new Float32Array(NB*NB), lastBlocks=null;
 
 function say(t){statusEl.textContent=t||''}
 
-function setSource(el,k,sw,sh,label){
-  src=el; kind=k; srcW=sw; srcH=sh;
-  var s=Math.min(1,720/Math.max(sw,sh));
-  out.width=Math.max(2,Math.round(sw*s)); out.height=Math.max(2,Math.round(sh*s));
+function setSource(el,k,w0,h0,label){
+  src=el; kind=k; srcW=w0; srcH=h0; srcId++;
+  var s=Math.min(1,720/Math.max(w0,h0));
+  out.width=Math.max(2,Math.round(w0*s)); out.height=Math.max(2,Math.round(h0*s));
   $('srcBadge').textContent=label;
-  layout(); layoutAnalysis(); lastT=-1; lastCT=-1; trace.length=0; hist.length=0;
+  layout(); layoutAnalysis(); lastT=-1; trace.length=0; hist.length=0;
+  startLoop();
+}
+
+// Anzahl der Frequenzstufen des idealen Filters im Band (streng zwischen den Grenzen, wie im Original)
+function idealBins(){
+  var T=vid.duration; if(!(T>0)||!isFinite(T)) return {K:0,k0:1,T:0};
+  var k0=Math.floor(P.flo*T+1e-9)+1, k1=Math.ceil(Math.min(P.fhi,0.5/dtEst)*T-1e-9)-1;   // nicht über die halbe Bildrate hinaus
+  return {K:Math.max(0,k1-k0+1),k0:k0,T:T};
+}
+function useIdeal(){return P.filter==='ideal'&&kind==='file'}
+
+function layout(){
+  var N=P.procN, a=srcW/srcH;
+  pw=a>=1?N:Math.max(8,Math.round(N*a)); ph=a>=1?Math.max(8,Math.round(N/a)):N;
+  if(useIdeal()&&P.mode==='lpyr'){            // Rechenlast des idealen Filters begrenzen
+    var K=idealBins().K, lim=600000;
+    if(K>0&&pw*ph*K>lim){var f=Math.sqrt(lim/(pw*ph*K)); pw=Math.max(8,Math.round(pw*f)); ph=Math.max(8,Math.round(ph*f))}
+  }
+  work.width=pw; work.height=ph;
+  mid.width=Math.min(srcW,pw*3); mid.height=Math.min(srcH,ph*3);
+  mctx.imageSmoothingEnabled=wctx.imageSmoothingEnabled=true;
+  mctx.imageSmoothingQuality=wctx.imageSmoothingQuality='high';
+  var n=pw*ph, k, w=pw, h=ph;
+  yiq=new Float32Array(3*n); lv=[{w:pw,h:ph}];
+  if(P.mode==='gauss'){
+    for(k=0;k<P.level&&w>=2&&h>=2;k++){w=Math.ceil(w/2); h=Math.ceil(h/2); lv.push({w:w,h:h})}
+  }else{                                      // Pyramidenhöhe wie buildLpyr(...,'auto') mit binom5
+    var fw=pw, fh=ph, ht=0;
+    while(Math.min(fw,fh)>=5){ht++; fw=Math.floor(fw/2); fh=Math.floor(fh/2)}
+    for(k=0;k<ht;k++){w=Math.ceil(w/2); h=Math.ceil(h/2); lv.push({w:w,h:h})}
+  }
+  G=[];R=[];T=[];
+  for(k=0;k<lv.length;k++){var m=lv[k].w*lv[k].h; G.push(new Float32Array(m)); R.push(new Float32Array(m)); T.push(new Float32Array(m))}
+  tmp=new Float32Array(n);
+  if(P.mode==='gauss'){sw=lv[lv.length-1].w; sh=lv[lv.length-1].h}else{sw=pw; sh=ph}
+  sn=sw*sh;
+  S=P.mode==='gauss'?new Float32Array(3*sn):yiq;
+  bp=new Float32Array(3*sn); lp1=new Float32Array(3*sn); lp2=new Float32Array(3*sn); xprev=new Float32Array(3*sn); outA=new Float32Array(3*sn);
+  pc.width=nc.width=sw; pc.height=nc.height=sh;
+  pos=pctx.createImageData(sw,sh); neg=nctx.createImageData(sw,sh);
+  for(var i=3;i<pos.data.length;i+=4){pos.data[i]=255;neg.data[i]=255}
+  fresh=true; idl.key='';
+}
+
+// binom5-Filter [1 4 6 4 1]/16, Rand gespiegelt (reflect1), jede zweite Stelle
+function rf(i,n){if(i<0)i=-i; if(i>=n)i=2*(n-1)-i; return i<0?0:(i>=n?n-1:i)}
+function down(a,aw,ah,d,dw,dh){
+  var x,y,c,o;
+  for(y=0;y<ah;y++){o=y*aw; for(x=0;x<dw;x++){c=2*x;
+    tmp[y*dw+x]=(a[o+rf(c-2,aw)]+4*a[o+rf(c-1,aw)]+6*a[o+c]+4*a[o+rf(c+1,aw)]+a[o+rf(c+2,aw)])/16}}
+  for(y=0;y<dh;y++){c=2*y; var y0=rf(c-2,ah)*dw,y1=rf(c-1,ah)*dw,y2=c*dw,y3=rf(c+1,ah)*dw,y4=rf(c+2,ah)*dw;
+    for(x=0;x<dw;x++) d[y*dw+x]=(tmp[y0+x]+4*tmp[y1+x]+6*tmp[y2+x]+4*tmp[y3+x]+tmp[y4+x])/16}
+}
+// Gegenstück: Nullen einfügen, mit [1 4 6 4 1]/8 falten
+var UK=[0.125,0.5,0.75,0.5,0.125];
+function up(a,aw,ah,d,dw,dh){
+  var x,y,j,p,v,o;
+  for(y=0;y<ah;y++){o=y*aw; for(x=0;x<dw;x++){v=0;
+    for(j=-2;j<=2;j++){p=rf(x+j,dw); if(!(p&1)&&(p>>1)<aw) v+=UK[j+2]*a[o+(p>>1)]}
+    tmp[y*dw+x]=v}}
+  for(y=0;y<dh;y++){for(x=0;x<dw;x++){v=0;
+    for(j=-2;j<=2;j++){p=rf(y+j,dh); if(!(p&1)&&(p>>1)<ah) v+=UK[j+2]*tmp[(p>>1)*dw+x]}
+    d[y*dw+x]=v}}
+}
+// Verstärkung je Pyramidenstufe nach dem MIT-Code: feinste Stufe und Rest null,
+// sonst min(alpha, 2*(lambda*(1+alpha)/lambda_c - 1)), lambda halbiert sich je Stufe
+function levelAlphas(){
+  var m=lv.length-1, lam=Math.sqrt(pw*pw+ph*ph)/3, delta=P.lambda/8/(1+P.alpha), k;
+  alv=new Array(m);
+  for(k=m-1;k>=0;k--){lam/=2; var cur=(lam/delta/8-1)*2; alv[k]=k===0?0:(cur>P.alpha?P.alpha:cur)}
+}
+function lpyrAmplify(inp,dst){
+  var m=lv.length-1, k, i, cur=inp, Rn=null;
+  if(m<1){dst.fill(0); return}
+  for(k=1;k<=m;k++){down(cur,lv[k-1].w,lv[k-1].h,G[k],lv[k].w,lv[k].h); cur=G[k]}
+  for(k=m-1;k>=0;k--){
+    var a=alv[k], g1=G[k+1], t=T[k+1], n1=g1.length, d=k===0?dst:R[k];
+    if(Rn){for(i=0;i<n1;i++) t[i]=Rn[i]-a*g1[i]}else{for(i=0;i<n1;i++) t[i]=-a*g1[i]}
+    up(t,lv[k+1].w,lv[k+1].h,d,lv[k].w,lv[k].h);
+    if(a!==0){var gk=k===0?inp:G[k], nk=gk.length; for(i=0;i<nk;i++) d[i]+=a*gk[i]}
+    Rn=d;
+  }
 }
 
 var amid=document.createElement('canvas'), amctx=amid.getContext('2d');
@@ -195,20 +308,6 @@ function measure(){
   return bs;
 }
 
-function layout(){
-  var n=P.size, a=srcW/srcH;
-  w=a>=1?n:Math.max(4,Math.round(n*a));
-  h=a>=1?Math.max(4,Math.round(n/a)):n;
-  work.width=pc.width=nc.width=w; work.height=pc.height=nc.height=h;
-  mid.width=Math.min(srcW,w*3); mid.height=Math.min(srcH,h*3);
-  mctx.imageSmoothingEnabled=wctx.imageSmoothingEnabled=true;
-  mctx.imageSmoothingQuality=wctx.imageSmoothingQuality='high';
-  lp1=new Float32Array(w*h*3); lp2=new Float32Array(w*h*3);
-  pos=pctx.createImageData(w,h); neg=nctx.createImageData(w,h);
-  for(var i=3;i<pos.data.length;i+=4){pos.data[i]=255;neg.data[i]=255}
-  fresh=true;
-}
-
 function drawDemo(t){
   var c=dctx, s=Math.sin;
   c.fillStyle='#39424e'; c.fillRect(0,0,320,240);
@@ -231,24 +330,57 @@ function drawDemo(t){
   c.putImageData(im,0,0);
 }
 
-function step(dt){
-  mctx.drawImage(src,0,0,mid.width,mid.height);
-  wctx.drawImage(mid,0,0,w,h);
-  var d=wctx.getImageData(0,0,w,h).data, n=w*h;
-  if(fresh){
-    for(var q=0,r=0;q<n;q++,r+=3){var o=q*4; lp1[r]=lp2[r]=d[o]; lp1[r+1]=lp2[r+1]=d[o+1]; lp1[r+2]=lp2[r+2]=d[o+2]}
-    fresh=false;
+function temporal(t,dt){
+  var N3=3*sn, i, x;
+  if(useIdeal()){
+    var ib=idealBins(), key=[P.mode,P.level,P.flo,P.fhi,sn,srcId].join();
+    if(key!==idl.key){
+      idl.key=key; idl.K=ib.K; idl.k0=ib.k0; idl.T=ib.T; idl.acc=0; idl.ok=false; idl.done=false;
+      idl.A=new Float32Array(ib.K*N3); idl.B=new Float32Array(ib.K*N3); idl.ck=new Float32Array(ib.K); idl.sk=new Float32Array(ib.K);
+    }
+    var K=idl.K, k, o, A=idl.A, B=idl.B, w0=2*Math.PI*t/idl.T;
+    for(k=0;k<K;k++){idl.ck[k]=Math.cos(w0*(idl.k0+k)); idl.sk[k]=Math.sin(w0*(idl.k0+k))}
+    if(!idl.done&&K>0){                        // Fourier-Koeffizienten über einen vollen Durchlauf sammeln
+      for(k=0;k<K;k++){var c=idl.ck[k]*dt, s=idl.sk[k]*dt; o=k*N3; for(i=0;i<N3;i++){x=S[i]; A[o+i]+=x*c; B[o+i]+=x*s}}
+      idl.acc+=dt; if(idl.acc>=idl.T-1.5*dt){idl.done=true; idl.ok=true}
+    }
+    if(idl.ok){                                // nur die Stufen im Band zurückrechnen
+      bp.fill(0); var g=2/idl.acc;
+      for(k=0;k<K;k++){var c2=idl.ck[k]*g, s3=idl.sk[k]*g; o=k*N3; for(i=0;i<N3;i++) bp[i]+=A[o+i]*c2+B[o+i]*s3}
+    }else bp.fill(0);
+    return;
   }
-  var a1=1-Math.exp(-2*Math.PI*P.fhi*dt), a2=1-Math.exp(-2*Math.PI*P.flo*dt);
-  var al=P.alpha, ch=P.chroma?1:0.1, pd=pos.data, nd=neg.data, sum=0;
+  if(fresh){lp1.set(S); lp2.set(S); xprev.set(S); fresh=false}
+  if(P.filter==='iir'){
+    var r1=1-Math.exp(-2*Math.PI*P.fhi*dt), r2=1-Math.exp(-2*Math.PI*P.flo*dt);
+    for(i=0;i<N3;i++){x=S[i]; bp[i]=(lp1[i]+=r1*(x-lp1[i]))-(lp2[i]+=r2*(x-lp2[i]))}
+  }else{                                       // zwei Butterworth-Tiefpässe 1. Ordnung, Differenz
+    var fs=1/dtEst, Kh=Math.tan(Math.PI*Math.min(P.fhi,0.49*fs)/fs), Kl=Math.tan(Math.PI*Math.min(P.flo,0.49*fs)/fs);
+    var bh=Kh/(1+Kh), ah=(Kh-1)/(Kh+1), bl=Kl/(1+Kl), al=(Kl-1)/(Kl+1), xp;
+    for(i=0;i<N3;i++){x=S[i]; xp=xprev[i]; bp[i]=(lp1[i]=-ah*lp1[i]+bh*(x+xp))-(lp2[i]=-al*lp2[i]+bl*(x+xp)); xprev[i]=x}
+  }
+}
 
-  for(var i=0,k=0,j=0;i<n;i++,k+=3,j+=4){
-    var b0=(lp1[k]+=a1*(d[j]-lp1[k]))-(lp2[k]+=a2*(d[j]-lp2[k]));
-    var b1=(lp1[k+1]+=a1*(d[j+1]-lp1[k+1]))-(lp2[k+1]+=a2*(d[j+1]-lp2[k+1]));
-    var b2=(lp1[k+2]+=a1*(d[j+2]-lp1[k+2]))-(lp2[k+2]+=a2*(d[j+2]-lp2[k+2]));
-    var y=0.299*b0+0.587*b1+0.114*b2; sum+=b1;
-
-    var v0=al*(y+ch*(b0-y)), v1=al*(y+ch*(b1-y)), v2=al*(y+ch*(b2-y));
+function step(t,dt){
+  mctx.drawImage(src,0,0,mid.width,mid.height);
+  wctx.drawImage(mid,0,0,pw,ph);
+  var d=wctx.getImageData(0,0,pw,ph).data, n=pw*ph, i, j, c, k;
+  for(i=0,j=0;i<n;i++,j+=4){var r=d[j],g=d[j+1],b=d[j+2];   // RGB -> YIQ (NTSC)
+    yiq[i]=0.299*r+0.587*g+0.114*b; yiq[n+i]=0.596*r-0.274*g-0.322*b; yiq[2*n+i]=0.211*r-0.523*g+0.312*b}
+  if(P.mode==='gauss'){
+    for(c=0;c<3;c++){var cur=yiq.subarray(c*n,(c+1)*n);
+      for(k=1;k<lv.length;k++){down(cur,lv[k-1].w,lv[k-1].h,G[k],lv[k].w,lv[k].h); cur=G[k]}
+      S.set(cur,c*sn)}
+  }
+  temporal(t,dt);
+  var sum=0; for(i=0;i<sn;i++) sum+=bp[i];
+  if(P.mode==='gauss'){for(i=0;i<3*sn;i++) outA[i]=P.alpha*bp[i]}
+  else{levelAlphas(); for(c=0;c<3;c++){ if(c>0&&P.chroma===0){outA.fill(0,c*sn,(c+1)*sn); continue}
+    lpyrAmplify(bp.subarray(c*sn,(c+1)*sn),outA.subarray(c*sn,(c+1)*sn))}}
+  var pd=pos.data, nd=neg.data, ch=P.chroma;
+  for(i=0,j=0;i<sn;i++,j+=4){                                // YIQ -> RGB, Vorzeichen getrennt ablegen
+    var Y=outA[i], I=outA[sn+i]*ch, Q=outA[2*sn+i]*ch;
+    var v0=Y+0.956*I+0.621*Q, v1=Y-0.272*I-0.647*Q, v2=Y-1.106*I+1.703*Q;
     pd[j]=v0>0?v0:0; nd[j]=v0<0?-v0:0;
     pd[j+1]=v1>0?v1:0; nd[j+1]=v1<0?-v1:0;
     pd[j+2]=v2>0?v2:0; nd[j+2]=v2<0?-v2:0;
@@ -267,29 +399,55 @@ function step(dt){
     octx.globalCompositeOperation='difference'; octx.fillRect(0,0,W,H);       // zurück
     octx.globalCompositeOperation='source-over';
   }
-  return sum/n;
+  return sum/sn;
 }
 
-function frame(){
-  requestAnimationFrame(frame);
-  if(!src) return;
-  var wall=performance.now()/1000, t;
-  if(kind==='demo'){ t=wall; drawDemo(t); }
-  else{
-    if(vid.readyState<2||vid.paused) return;
-    var ct=vid.currentTime; if(ct===lastCT) return; lastCT=ct;
-    t=kind==='file'?ct:wall;
-  }
+function tick(t){
+  var wall=performance.now()/1000;
+  if(kind==='demo') drawDemo(t);
   var dt=t-lastT; lastT=t;
-  if(!(dt>0)||dt>0.5){fresh=true; dt=1/30; trace.length=0; hist.length=0}
-  var m=step(dt);
-  hist.push({t:t,v:lastBlocks});
-  while(hist.length&&t-hist[0].t>HIST_S) hist.shift();
-  if(lastWall){var f=1/Math.max(1e-3,wall-lastWall); fpsEma=fpsEma?fpsEma*0.9+f*0.1:f}
+  if(!(dt>0)||dt>0.5){fresh=true; dt=dtEst; trace.length=0; hist.length=0}
+  else dtEst+=0.05*(dt-dtEst);
+  var m=step(t,dt);
+  if(lastWall){var dw=Math.min(1,wall-lastWall); dwEma=dwEma?dwEma*0.9+dw*0.1:dw; fpsEma=1/Math.max(1e-3,dwEma)}
   lastWall=wall;
   trace.push(wall,m);
   while(trace.length&&wall-trace[0]>10) trace.splice(0,2);
+  hist.push({t:t,v:lastBlocks});
+  while(hist.length&&t-hist[0].t>HIST_S) hist.shift();
 }
+// Bildtakt: bei Video jedes dargestellte Bild mit seiner Medienzeit, sonst der Bildschirmtakt
+function startLoop(){
+  var g=++gen;
+  if(kind!=='demo'&&vid.requestVideoFrameCallback){
+    var cb=function(now,meta){
+      if(g!==gen) return; vid.requestVideoFrameCallback(cb);
+      var t=meta&&meta.mediaTime>0?meta.mediaTime:(kind==='file'?vid.currentTime:now/1000);
+      if(t!==lastT) tick(t);
+    };
+    vid.requestVideoFrameCallback(cb);
+  }else{
+    var lastCT=-1, raf=function(){
+      if(g!==gen) return; requestAnimationFrame(raf);
+      if(kind==='demo'){tick(performance.now()/1000); return}
+      if(vid.readyState<2||vid.paused) return;
+      var ct=vid.currentTime; if(ct===lastCT) return; lastCT=ct;
+      tick(kind==='file'?ct:performance.now()/1000);
+    };
+    requestAnimationFrame(raf);
+  }
+}
+function filterNote(){
+  var el=$('filtNote');
+  if(P.filter!=='ideal'){el.textContent=''; return}
+  if(kind!=='file'){el.textContent='Der ideale Bandpass braucht ein ganzes Video. Bis eins geladen ist, läuft Butterworth.'; return}
+  var ib=idealBins();
+  if(ib.K<1){el.textContent='Im Band liegt keine Frequenzstufe: Video zu kurz oder Band zu schmal (Stufenabstand '+fmtHz(1/Math.max(ib.T,1e-3))+' Hz).'; return}
+  var res=(P.mode==='lpyr'?pw+'×'+ph:sw+'×'+sh)+' px';
+  if(idl.ok&&idl.done) el.textContent='Idealer Bandpass aktiv: '+ib.K+' Frequenzstufen im Abstand '+fmtHz(1/ib.T)+' Hz, gerechnet mit '+res+'.';
+  else el.textContent='Idealer Bandpass: Analyse '+Math.min(99,Math.round(100*idl.acc/Math.max(ib.T,1e-3)))+' % (Ergebnis nach einem vollen Durchlauf).';
+}
+setInterval(filterNote,500);
 
 // Signalspur und Frequenzschätzung, 4-mal pro Sekunde
 var tc=$('trace'), tctx=tc.getContext('2d');
@@ -357,7 +515,7 @@ function spectrumPeaks(ts,X,M,B,flo,fhi,nyq){
   pk=pk.filter(function(q){return q.p>=0.0025*pk[0].p}).slice(0,8);
   return {pk:pk,Tm:Tm,nyq:nyq,flo:flo,fhi:fhi};
 }
-var worker=null, busy=false;
+var worker=null, busy=false, shownBand='', pendingBand='';
 try{
   var wsrc=spectrumPeaks.toString()+';onmessage=function(e){var d=e.data;postMessage(spectrumPeaks(d.ts,d.X,d.M,d.B,d.flo,d.fhi,d.nyq))}';
   worker=new Worker(URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'})));
@@ -366,6 +524,7 @@ try{
 }catch(e){worker=null}
 
 function showPeaks(r){
+  shownBand=pendingBand;
   var el=$('peaks'), pk=r.pk;
   var note='Fenster '+r.Tm.toFixed(0)+' s · trennt ab '+fmtHz(2/r.Tm)+' Hz Abstand';
   if(r.fhi>r.nyq) note+=' · Bildrate reicht nur bis '+fmtHz(r.nyq)+' Hz';
@@ -379,12 +538,14 @@ function showPeaks(r){
 function analyse(){
   var el=$('peaks'), M0=hist.length;
   $('bandLbl').textContent=fmtHz(P.flo)+'–'+fmtHz(P.fhi)+' Hz';
-  var T0=M0>1?hist[M0-1].t-hist[0].t:0, need=Math.min(HIST_S-2,Math.max(4,3/P.flo));
+  var T0=M0>1?hist[M0-1].t-hist[0].t:0, need=Math.min(HIST_S-2,Math.max(4,3/P.flo)); if(kind==='file'&&vid.duration>0) need=Math.min(need,0.8*vid.duration);
   if(M0<30||T0<need){
+    if(kind==='file'&&shownBand===P.flo+'-'+P.fhi+'-'+srcId) return;   // kurzes Video: letztes Ergebnis stehen lassen
     el.innerHTML='<li class="none">Sammle Daten: '+T0.toFixed(0)+' von '+need.toFixed(0)+' s</li>';
-    $('winLbl').textContent=''; $('freq').textContent='–'; return;
+    $('winLbl').textContent=''; $('freq').textContent='–'; shownBand=''; return;
   }
   if(busy) return;
+  pendingBand=P.flo+'-'+P.fhi+'-'+srcId;
   var rate=(M0-1)/T0, k=Math.max(1,Math.floor(rate/(4*P.fhi+4))), M=Math.floor(M0/k), off=M0-M*k, B=NSIG;
   var ts=new Float64Array(M), X=new Float32Array(B*M), m,b,i;
   for(m=0;m<M;m++){
@@ -418,7 +579,7 @@ function useFile(file){
   blobUrl=URL.createObjectURL(file);
   vid.onloadedmetadata=function(){
     if(!vid.videoWidth){say('Dieses Videoformat kann der Browser nicht abspielen. Versuch ein MP4.'); startDemo(); return}
-    setSource(vid,'file',vid.videoWidth,vid.videoHeight,'Video, Endlosschleife');
+    setSource(vid,'file',vid.videoWidth,vid.videoHeight,'Video, Endlosschleife'); filterNote();
     say('Das Video läuft in Schleife und wird beim Abspielen verstärkt.');
     playVid();
   };
@@ -461,30 +622,41 @@ if(canLive){$('btnLive').hidden=false}
 
 // Regler
 function fmt(v,d){return Number(v).toFixed(d).replace('.',',')}
+function press(sel,attr,val){document.querySelectorAll(sel+' button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset[attr]===val))})}
 function show(){
-  $('alpha').value=P.alpha; $('flo').value=P.flo; $('fhi').value=P.fhi; $('size').value=P.size;
-  $('chroma').checked=P.chroma; $('on').checked=P.on;
+  $('alpha').value=P.alpha; $('flo').value=P.flo; $('fhi').value=P.fhi; $('level').value=P.level; $('lambda').value=P.lambda;
+  $('chroma').value=P.chroma; $('on').checked=P.on; $('filter').value=P.filter; $('procN').value=String(P.procN);
   $('alphaV').textContent=P.alpha+'×';
   $('floV').textContent=fmt(P.flo,2)+' Hz'; $('fhiV').textContent=fmt(P.fhi,2)+' Hz';
-  $('sizeV').textContent=P.size+' px';
+  $('levelV').textContent=P.level+' (Bild ÷ '+Math.pow(2,P.level)+')'; $('lambdaV').textContent=P.lambda+' px';
+  $('chromaV').textContent=fmt(P.chroma,2);
+  $('rowLevel').hidden=P.mode!=='gauss'; $('rowLambda').hidden=P.mode!=='lpyr';
+  press('#segMode','mode',P.mode);
 }
-function clearPreset(){document.querySelectorAll('.seg button').forEach(function(b){b.setAttribute('aria-pressed','false')})}
+function clearPreset(){press('#segPreset','preset','')}
+function bandChanged(){if(P.filter==='ideal'&&P.mode==='lpyr') layout()}
 $('alpha').addEventListener('input',function(e){P.alpha=+e.target.value; clearPreset(); show()});
-$('flo').addEventListener('input',function(e){P.flo=+e.target.value; if(P.fhi<P.flo+0.1)P.fhi=Math.min(60,P.flo+0.1); clearPreset(); show()});
-$('fhi').addEventListener('input',function(e){P.fhi=+e.target.value; if(P.flo>P.fhi-0.1)P.flo=Math.max(0.1,P.fhi-0.1); clearPreset(); show()});
-$('size').addEventListener('input',function(e){P.size=+e.target.value; clearPreset(); show(); layout()});
-$('chroma').addEventListener('change',function(e){P.chroma=e.target.checked});
+$('flo').addEventListener('input',function(e){P.flo=+e.target.value; if(P.fhi<P.flo+0.1)P.fhi=Math.min(60,P.flo+0.1); clearPreset(); show(); bandChanged()});
+$('fhi').addEventListener('input',function(e){P.fhi=+e.target.value; if(P.flo>P.fhi-0.1)P.flo=Math.max(0.1,P.fhi-0.1); clearPreset(); show(); bandChanged()});
+$('level').addEventListener('input',function(e){P.level=+e.target.value; clearPreset(); show(); layout()});
+$('lambda').addEventListener('input',function(e){P.lambda=+e.target.value; clearPreset(); show()});
+$('chroma').addEventListener('input',function(e){P.chroma=+e.target.value; clearPreset(); show()});
 $('on').addEventListener('change',function(e){P.on=e.target.checked});
-document.querySelectorAll('.seg button').forEach(function(b){
+$('filter').addEventListener('change',function(e){P.filter=e.target.value; layout(); filterNote()});
+$('procN').addEventListener('change',function(e){P.procN=+e.target.value; layout()});
+document.querySelectorAll('#segMode button').forEach(function(b){
+  b.addEventListener('click',function(){P.mode=b.dataset.mode; clearPreset(); show(); layout()});
+});
+document.querySelectorAll('#segPreset button').forEach(function(b){
   b.addEventListener('click',function(){
-    var p=PRESETS[b.dataset.preset]; P.alpha=p.alpha;P.flo=p.flo;P.fhi=p.fhi;P.size=p.size;P.chroma=p.chroma;
-    clearPreset(); b.setAttribute('aria-pressed','true'); show(); layout();
+    var p=PRESETS[b.dataset.preset]; for(var k in p) P[k]=p[k];
+    press('#segPreset','preset',b.dataset.preset); show(); layout();
   });
 });
 
+window.__evm={P:P,down:down,up:up,lpyrAmplify:lpyrAmplify,levelAlphas:levelAlphas,get:function(){return {pw:pw,ph:ph,lv:lv,alv:alv,sn:sn,idl:{ok:idl.ok,K:idl.K,acc:idl.acc,T:idl.T}}},setAlv:function(a){alv=a}};
 show(); startDemo();
 if(!canLive) say('Live-Kamera ist in dieser eingebetteten Ansicht gesperrt. Tippe auf „Video aufnehmen“: Die Aufnahme wird beim Abspielen in Echtzeit verstärkt. Bis dahin läuft die Demo.');
-requestAnimationFrame(frame);
 })();
 </script>
 </body>
