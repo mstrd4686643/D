@@ -32,7 +32,7 @@ h1{font-size:1.15rem;font-weight:600;margin:0;letter-spacing:.01em}
 </style>
 <header>
   <h1>Schwingungslupe</h1>
-  <span class="sub">v2 · mit Live-Kamera</span>
+  <span class="sub">v3 · Frequenzliste</span>
 </header>
 
 <style>
@@ -75,10 +75,20 @@ video{display:none}
 .trace-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.8rem;color:var(--muted)}
 #freq{font:500 1rem var(--mono);color:var(--accent);font-variant-numeric:tabular-nums}
 #trace{width:100%;height:64px;display:block}
+.peaks-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}
+#peaks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font:500 .95rem var(--mono);font-variant-numeric:tabular-nums}
+#peaks li{display:grid;grid-template-columns:1.2fr 1.2fr .8fr;gap:8px;padding:4px 0}
+#peaks li.head{font:400 .75rem var(--sans);color:var(--muted);padding-bottom:0}
+#peaks li.none{display:block;font:400 .86rem var(--sans);color:var(--muted)}
+#peaks li span:first-child{color:var(--accent)}
+#peaks li.head span:first-child{color:var(--muted)}
+#peaks li span:nth-child(n+2){text-align:right}
 </style>
 <section class="trace" aria-label="Signal">
-  <div class="trace-head"><span>Signal im Frequenzband, Bildmittel, letzte 10 s</span><span id="freq">–</span></div>
+  <div class="trace-head"><span>Gefiltertes Signal, Bildmittel, letzte 10 s</span><span id="freq">–</span></div>
   <canvas id="trace" width="520" height="64"></canvas>
+  <div class="peaks-head"><span>Frequenzen im Band <span id="bandLbl"></span></span><span id="winLbl"></span></div>
+  <ol id="peaks"><li class="none">Sammle Daten …</li></ol>
 </section>
 
 <style>
@@ -135,7 +145,7 @@ var mid=document.createElement('canvas'), mctx=mid.getContext('2d');
 var work=document.createElement('canvas'), wctx=work.getContext('2d',{willReadFrequently:true});
 var pc=document.createElement('canvas'), pctx=pc.getContext('2d');
 var nc=document.createElement('canvas'), nctx=nc.getContext('2d');
-var demo=document.createElement('canvas'); demo.width=320; demo.height=240; var dctx=demo.getContext('2d');
+var demo=document.createElement('canvas'); demo.width=320; demo.height=240; var dctx=demo.getContext('2d',{willReadFrequently:true});
 
 var P={alpha:60,flo:0.8,fhi:2,size:24,chroma:true,on:true};
 var PRESETS={
@@ -148,6 +158,7 @@ var src=null, kind='demo', srcW=320, srcH=240, stream=null, facing='environment'
 var w=0,h=0,lp1=null,lp2=null,pos=null,neg=null,fresh=true;
 var lastT=-1,lastCT=-1,lastWall=0,fpsEma=0;
 var trace=[];
+var NB=5, NSIG=NB*NB*3, HIST_S=20, hist=[], bidx=null, brx=null, bry=null, bcnt=new Float32Array(NB*NB), lastBlocks=null;
 
 function say(t){statusEl.textContent=t||''}
 
@@ -156,7 +167,32 @@ function setSource(el,k,sw,sh,label){
   var s=Math.min(1,720/Math.max(sw,sh));
   out.width=Math.max(2,Math.round(sw*s)); out.height=Math.max(2,Math.round(sh*s));
   $('srcBadge').textContent=label;
-  layout(); lastT=-1; lastCT=-1; trace.length=0;
+  layout(); layoutAnalysis(); lastT=-1; lastCT=-1; trace.length=0; hist.length=0;
+}
+
+var amid=document.createElement('canvas'), amctx=amid.getContext('2d');
+var acv=document.createElement('canvas'), actx=acv.getContext('2d',{willReadFrequently:true}), aw=0, ah=0;
+function layoutAnalysis(){
+  // Feste Messauflösung, unabhängig vom Regler "Räumliche Feinheit", damit die Messreihe beim Umstellen nicht springt
+  var a=srcW/srcH; aw=a>=1?80:Math.max(8,Math.round(80*a)); ah=a>=1?Math.max(8,Math.round(80/a)):80;
+  acv.width=aw; acv.height=ah; amid.width=Math.min(srcW,aw*3); amid.height=Math.min(srcH,ah*3);
+  amctx.imageSmoothingEnabled=actx.imageSmoothingEnabled=true; amctx.imageSmoothingQuality=actx.imageSmoothingQuality='high';
+  // Je Bildfeld drei Messgrößen: Helligkeit sowie ihr Schwerpunkt in x und y (reagiert auf Bewegung)
+  bidx=new Uint8Array(aw*ah); brx=new Float32Array(aw*ah); bry=new Float32Array(aw*ah); bcnt.fill(0);
+  for(var yy=0;yy<ah;yy++){
+    var fy=yy*NB/ah, by=Math.min(NB-1,Math.floor(fy));
+    for(var xx=0;xx<aw;xx++){
+      var fx=xx*NB/aw, bx=Math.min(NB-1,Math.floor(fx)), bi=by*NB+bx, p=yy*aw+xx;
+      bidx[p]=bi; brx[p]=(fx-bx)*2-1; bry[p]=(fy-by)*2-1; bcnt[bi]++;
+    }
+  }
+}
+function measure(){
+  amctx.drawImage(src,0,0,amid.width,amid.height); actx.drawImage(amid,0,0,aw,ah);
+  var d=actx.getImageData(0,0,aw,ah).data, n=aw*ah, bs=new Float32Array(NSIG), NB2=NB*NB;
+  for(var i=0,j=0;i<n;i++,j+=4){var L=0.299*d[j]+0.587*d[j+1]+0.114*d[j+2], bi=bidx[i]; bs[bi]+=L; bs[NB2+bi]+=L*brx[i]; bs[2*NB2+bi]+=L*bry[i]}
+  for(var q=0;q<NSIG;q++) bs[q]/=(bcnt[q%NB2]||1);
+  return bs;
 }
 
 function layout(){
@@ -176,10 +212,11 @@ function layout(){
 function drawDemo(t){
   var c=dctx, s=Math.sin;
   c.fillStyle='#39424e'; c.fillRect(0,0,320,240);
-  // "Gesicht": Farbe pulsiert um 2 Stufen bei 1,1 Hz
-  var p=Math.round(2*s(2*Math.PI*1.1*t));
-  c.fillStyle='rgb('+(196+p)+','+(150+p)+','+(128)+')';
+  // "Gesicht": Farbe pulsiert um wenige Stufen bei 1,1 Hz
+  c.fillStyle='rgb(196,150,128)';
   c.beginPath(); c.ellipse(90,105,52,68,0,0,7); c.fill();
+  var gr=c.createRadialGradient(90,105,4,90,105,66); gr.addColorStop(0,'rgba(255,170,150,0.05)'); gr.addColorStop(1,'rgba(255,170,150,0)');
+  c.globalAlpha=0.5+0.5*s(2*Math.PI*1.1*t); c.fillStyle=gr; c.beginPath(); c.ellipse(90,105,52,68,0,0,7); c.fill(); c.globalAlpha=1;
   c.fillStyle='#5a4638'; c.fillRect(60,88,18,5); c.fillRect(102,88,18,5); c.fillRect(74,138,32,4);
   // "Brustkorb": hebt sich um 0,6 px bei 0,3 Hz
   var b=0.6*s(2*Math.PI*0.3*t);
@@ -189,6 +226,9 @@ function drawDemo(t){
   for(var y=20;y<=220;y+=10){var x=245+0.4*Math.sin(Math.PI*(y-20)/200)*s(2*Math.PI*4*t); if(y===20)c.moveTo(x,y); else c.lineTo(x,y)}
   c.stroke();
   c.fillStyle='#93a0b0'; c.fillRect(238,14,14,6); c.fillRect(238,220,14,6);
+  var im=c.getImageData(0,0,320,240), dd=im.data;          // Bildrauschen wie bei einer echten Kamera
+  for(var i=0;i<dd.length;i+=4){var r=(Math.random()-0.5)*5; dd[i]+=r; dd[i+1]+=r; dd[i+2]+=r}
+  c.putImageData(im,0,0);
 }
 
 function step(dt){
@@ -201,16 +241,19 @@ function step(dt){
   }
   var a1=1-Math.exp(-2*Math.PI*P.fhi*dt), a2=1-Math.exp(-2*Math.PI*P.flo*dt);
   var al=P.alpha, ch=P.chroma?1:0.1, pd=pos.data, nd=neg.data, sum=0;
+
   for(var i=0,k=0,j=0;i<n;i++,k+=3,j+=4){
     var b0=(lp1[k]+=a1*(d[j]-lp1[k]))-(lp2[k]+=a2*(d[j]-lp2[k]));
     var b1=(lp1[k+1]+=a1*(d[j+1]-lp1[k+1]))-(lp2[k+1]+=a2*(d[j+1]-lp2[k+1]));
     var b2=(lp1[k+2]+=a1*(d[j+2]-lp1[k+2]))-(lp2[k+2]+=a2*(d[j+2]-lp2[k+2]));
     var y=0.299*b0+0.587*b1+0.114*b2; sum+=b1;
+
     var v0=al*(y+ch*(b0-y)), v1=al*(y+ch*(b1-y)), v2=al*(y+ch*(b2-y));
     pd[j]=v0>0?v0:0; nd[j]=v0<0?-v0:0;
     pd[j+1]=v1>0?v1:0; nd[j+1]=v1<0?-v1:0;
     pd[j+2]=v2>0?v2:0; nd[j+2]=v2<0?-v2:0;
   }
+  lastBlocks=measure();
   var W=out.width,H=out.height;
   octx.globalCompositeOperation='source-over';
   octx.drawImage(src,0,0,W,H);
@@ -238,8 +281,10 @@ function frame(){
     t=kind==='file'?ct:wall;
   }
   var dt=t-lastT; lastT=t;
-  if(!(dt>0)||dt>0.5){fresh=true; dt=1/30; trace.length=0}
+  if(!(dt>0)||dt>0.5){fresh=true; dt=1/30; trace.length=0; hist.length=0}
   var m=step(dt);
+  hist.push({t:t,v:lastBlocks});
+  while(hist.length&&t-hist[0].t>HIST_S) hist.shift();
   if(lastWall){var f=1/Math.max(1e-3,wall-lastWall); fpsEma=fpsEma?fpsEma*0.9+f*0.1:f}
   lastWall=wall;
   trace.push(wall,m);
@@ -254,23 +299,78 @@ function drawTrace(){
   var W=tc.width,H=tc.height; tctx.clearRect(0,0,W,H);
   tctx.strokeStyle='#2c3541'; tctx.lineWidth=1; tctx.beginPath(); tctx.moveTo(0,H/2); tctx.lineTo(W,H/2); tctx.stroke();
   $('fps').textContent=fpsEma?Math.round(fpsEma)+' fps':'– fps';
-  var n=trace.length/2; if(n<8){$('freq').textContent='–'; return}
+  var n=trace.length/2; if(n<8) return;
   var t1=trace[trace.length-2], mx=1e-6, i;
   for(i=1;i<trace.length;i+=2) mx=Math.max(mx,Math.abs(trace[i]));
   tctx.strokeStyle='#ffb347'; tctx.lineWidth=1.5*dpr; tctx.lineJoin='round'; tctx.beginPath();
-  var cross=[], x=0, y=0;
+  var x=0, y=0;
   for(i=0;i<trace.length;i+=2){
     x=W-(t1-trace[i])/10*W; y=H/2-trace[i+1]/mx*(H/2-4*dpr);
     if(i===0) tctx.moveTo(x,y); else tctx.lineTo(x,y);
-    if(i>=2&&trace[i-1]<0&&trace[i+1]>=0) cross.push(trace[i]);
   }
   tctx.stroke();
   tctx.fillStyle='#ffb347'; tctx.beginPath(); tctx.arc(x-2*dpr,y,3*dpr,0,7); tctx.fill();
-  if(cross.length>=3&&mx>0.02){
-    var hz=(cross.length-1)/(cross[cross.length-1]-cross[0]);
-    $('freq').textContent=hz.toFixed(2).replace('.',',')+' Hz · '+Math.round(hz*60)+'/min';
-  } else $('freq').textContent='–';
 }
+
+// Frequenzliste: Spektrum der letzten bis zu 20 s, nur im gewählten Band.
+// 25 Bildfelder werden einzeln ausgewertet und ihre Leistung summiert, damit sich
+// gegenläufige Bewegungen im Bildmittel nicht aufheben.
+function fmtHz(v){return v.toFixed(2).replace('.',',')}
+function analyse(){
+  var el=$('peaks'), M0=hist.length;
+  $('bandLbl').textContent=fmtHz(P.flo)+'–'+fmtHz(P.fhi)+' Hz';
+  var T0=M0>1?hist[M0-1].t-hist[0].t:0, need=Math.min(HIST_S-2,Math.max(4,3/P.flo));
+  if(M0<30||T0<need){
+    el.innerHTML='<li class="none">Sammle Daten: '+T0.toFixed(0)+' von '+need.toFixed(0)+' s</li>';
+    $('winLbl').textContent=''; $('freq').textContent='–'; return;
+  }
+  var rate=(M0-1)/T0, k=Math.max(1,Math.floor(rate/(4*P.fhi+4))), M=Math.floor(M0/k), off=M0-M*k, B=NSIG;
+  var ts=new Float64Array(M), X=new Float32Array(B*M), m,b,i;
+  for(m=0;m<M;m++){
+    var tt=0; for(i=0;i<k;i++){var hh=hist[off+m*k+i]; tt+=hh.t; for(b=0;b<B;b++) X[b*M+m]+=hh.v[b]}
+    ts[m]=tt/k; for(b=0;b<B;b++) X[b*M+m]/=k;
+  }
+  var t0=ts[0], Tm=ts[M-1]-t0, win=new Float32Array(M), st=0, stt=0;
+  for(m=0;m<M;m++){ts[m]-=t0; win[m]=0.5-0.5*Math.cos(2*Math.PI*ts[m]/Tm); st+=ts[m]; stt+=ts[m]*ts[m]}
+  for(b=0;b<B;b++){                       // Mittelwert und linearen Trend entfernen, dann fenstern
+    var sx=0,sxt=0; for(m=0;m<M;m++){sx+=X[b*M+m]; sxt+=X[b*M+m]*ts[m]}
+    var sl=(M*sxt-st*sx)/(M*stt-st*st), ic=(sx-sl*st)/M;
+    for(m=0;m<M;m++) X[b*M+m]=(X[b*M+m]-ic-sl*ts[m])*win[m];
+  }
+  var nyq=rate/k/2*0.98, fmax=Math.min(P.fhi,nyq), fmin=Math.min(P.flo,fmax-0.05);
+  var df=Math.min(1/Tm,Math.max(1/(4*Tm),(fmax-fmin)/400));
+  var c=new Float32Array(M), s2=new Float32Array(M);
+  function power(f){
+    var w0=2*Math.PI*f, p=0, m, b;
+    for(m=0;m<M;m++){c[m]=Math.cos(w0*ts[m]); s2[m]=Math.sin(w0*ts[m])}
+    for(b=0;b<B;b++){var re=0,im=0,o=b*M; for(m=0;m<M;m++){re+=X[o+m]*c[m]; im+=X[o+m]*s2[m]} p+=re*re+im*im}
+    return p;
+  }
+  var fs=[], Pw=[], f;
+  for(f=fmin-df;f<=fmax+df*1.001;f+=df){fs.push(f); Pw.push(f>0.02?power(f):0)}
+  var ref=Pw.slice(), lo=Math.max(0.05,fmin-2), hi=Math.min(nyq,fmax+2);   // Rauschboden auch neben dem Band schätzen
+  for(i=0;i<60;i++) ref.push(power(lo+(hi-lo)*(i+0.5)/60));
+  ref.sort(function(a,b){return a-b}); var noise=ref[Math.floor(ref.length*0.2)]||1e-12;
+  var pk=[];
+  for(i=1;i<fs.length-1;i++){
+    var a=Pw[i-1], bb=Pw[i], cc=Pw[i+1];
+    if(bb>a&&bb>=cc){
+      var d=0.5*(a-cc)/(a-2*bb+cc), fp=fs[i]+d*df, hgt=bb-0.25*(a-cc)*d;
+      if(fp>=P.flo-1e-9&&fp<=P.fhi+1e-9&&hgt>30*noise) pk.push({f:fp,p:hgt});
+    }
+  }
+  pk.sort(function(a,b){return b.p-a.p});
+  pk=pk.filter(function(q){return q.p>=0.0025*pk[0].p}).slice(0,8);
+  var note='Fenster '+Tm.toFixed(0)+' s · trennt ab '+fmtHz(2/Tm)+' Hz Abstand';
+  if(P.fhi>nyq) note+=' · Bildrate reicht nur bis '+fmtHz(nyq)+' Hz';
+  $('winLbl').textContent=note;
+  if(!pk.length){el.innerHTML='<li class="none">Kein klares Signal im Band.</li>'; $('freq').textContent='–'; return}
+  var h='<li class="head"><span>Frequenz</span><span>pro Minute</span><span>Stärke</span></li>';
+  pk.forEach(function(q){h+='<li><span>'+fmtHz(q.f)+' Hz</span><span>'+(q.f*60).toFixed(1).replace('.',',')+'</span><span>'+Math.round(100*Math.sqrt(q.p/pk[0].p))+' %</span></li>'});
+  el.innerHTML=h;
+  $('freq').textContent=fmtHz(pk[0].f)+' Hz';
+}
+setInterval(analyse,1000);
 setInterval(drawTrace,250);
 
 // Quellen
