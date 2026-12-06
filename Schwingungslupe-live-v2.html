@@ -32,7 +32,7 @@ h1{font-size:1.15rem;font-weight:600;margin:0;letter-spacing:.01em}
 </style>
 <header>
   <h1>Schwingungslupe</h1>
-  <span class="sub">v4 · bis 50 Hz</span>
+  <span class="sub">v5 · bis 60 Hz</span>
 </header>
 
 <style>
@@ -112,9 +112,9 @@ video{display:none}
   <div class="row"><label for="alpha">Verstärkung</label><output id="alphaV" for="alpha"></output>
     <input id="alpha" type="range" min="1" max="150" step="1"></div>
   <div class="row"><label for="flo">Untere Frequenz</label><output id="floV" for="flo"></output>
-    <input id="flo" type="range" min="0.1" max="49.5" step="0.05"></div>
+    <input id="flo" type="range" min="0.1" max="59.5" step="0.05"></div>
   <div class="row"><label for="fhi">Obere Frequenz</label><output id="fhiV" for="fhi"></output>
-    <input id="fhi" type="range" min="0.2" max="50" step="0.05"></div>
+    <input id="fhi" type="range" min="0.2" max="60" step="0.05"></div>
   <div class="row"><label for="size">Räumliche Feinheit</label><output id="sizeV" for="size"></output>
     <input id="size" type="range" min="12" max="128" step="4"></div>
   <label class="check" for="chroma"><input id="chroma" type="checkbox"> Farbänderungen mitverstärken</label>
@@ -128,7 +128,7 @@ video{display:none}
 </style>
 <section class="notes">
   <p><b>So klappt es:</b> Handy fest abstellen oder anlehnen, gleichmäßiges Licht, Motiv ruhig halten. Jede Bewegung der Kamera wird mitverstärkt.</p>
-  <p><b>Puls:</b> Gesicht oder Handfläche bildfüllend, 0,8–2 Hz entsprechen 48–120 Schlägen pro Minute. <b>Vibration:</b> Messbar ist höchstens die halbe Bildrate: bei 30 Bildern pro Sekunde etwa 15 Hz, bei 60 etwa 30 Hz. Für 50 Hz braucht die Kamera mindestens 100 Bilder pro Sekunde; die Frequenzliste zeigt an, wie weit die aktuelle Bildrate reicht.</p>
+  <p><b>Puls:</b> Gesicht oder Handfläche bildfüllend, 0,8–2 Hz entsprechen 48–120 Schlägen pro Minute. <b>Vibration:</b> Messbar ist höchstens die halbe Bildrate: bei 30 Bildern pro Sekunde etwa 15 Hz, bei 60 etwa 30 Hz. Für 60 Hz braucht die Kamera mindestens 120 Bilder pro Sekunde; die Frequenzliste zeigt an, wie weit die aktuelle Bildrate reicht.</p>
   <p>Verfahren nach Wu et al., MIT CSAIL, SIGGRAPH 2012 (lineare Variante): räumlich glätten, jeden Bildpunkt zeitlich bandpassfiltern, das Ergebnis verstärkt zum Original addieren. Alles wird auf dem Gerät gerechnet, kein Bild verlässt den Browser.</p>
 </section>
 
@@ -151,7 +151,7 @@ var P={alpha:60,flo:0.8,fhi:2,size:24,chroma:true,on:true};
 var PRESETS={
   puls:{alpha:60,flo:0.8,fhi:2,size:24,chroma:true},
   atmung:{alpha:20,flo:0.15,fhi:0.6,size:64,chroma:false},
-  vibration:{alpha:25,flo:2,fhi:50,size:96,chroma:false}
+  vibration:{alpha:25,flo:2,fhi:60,size:96,chroma:false}
 };
 
 var src=null, kind='demo', srcW=320, srcH=240, stream=null, facing='environment', blobUrl=null;
@@ -316,28 +316,22 @@ function drawTrace(){
 // 25 Bildfelder werden einzeln ausgewertet und ihre Leistung summiert, damit sich
 // gegenläufige Bewegungen im Bildmittel nicht aufheben.
 function fmtHz(v){return v.toFixed(2).replace('.',',')}
-function analyse(){
-  var el=$('peaks'), M0=hist.length;
-  $('bandLbl').textContent=fmtHz(P.flo)+'–'+fmtHz(P.fhi)+' Hz';
-  var T0=M0>1?hist[M0-1].t-hist[0].t:0, need=Math.min(HIST_S-2,Math.max(4,3/P.flo));
-  if(M0<30||T0<need){
-    el.innerHTML='<li class="none">Sammle Daten: '+T0.toFixed(0)+' von '+need.toFixed(0)+' s</li>';
-    $('winLbl').textContent=''; $('freq').textContent='–'; return;
-  }
-  var rate=(M0-1)/T0, k=Math.max(1,Math.floor(rate/(4*P.fhi+4))), M=Math.floor(M0/k), off=M0-M*k, B=NSIG;
-  var ts=new Float64Array(M), X=new Float32Array(B*M), m,b,i;
+// Reine Rechenfunktion (läuft in einem Worker, damit das Bild nicht ruckelt)
+function spectrumPeaks(ts,X,M,B,flo,fhi,nyq){
+  var m,b,i,t0=ts[0],Tm=ts[M-1]-t0,win=new Float32Array(M),st=0,stt=0,sw=0;
+  for(m=0;m<M;m++) ts[m]-=t0;
   for(m=0;m<M;m++){
-    var tt=0; for(i=0;i<k;i++){var hh=hist[off+m*k+i]; tt+=hh.t; for(b=0;b<B;b++) X[b*M+m]+=hh.v[b]}
-    ts[m]=tt/k; for(b=0;b<B;b++) X[b*M+m]/=k;
+    // Hann-Fenster mal Abtastabstand: gleicht ausgelassene Bilder aus
+    var dtw=((m<M-1?ts[m+1]:ts[m])-(m>0?ts[m-1]:ts[m]))/2;
+    win[m]=(0.5-0.5*Math.cos(2*Math.PI*ts[m]/Tm))*dtw; sw+=dtw; st+=ts[m]; stt+=ts[m]*ts[m];
   }
-  var t0=ts[0], Tm=ts[M-1]-t0, win=new Float32Array(M), st=0, stt=0;
-  for(m=0;m<M;m++){ts[m]-=t0; win[m]=0.5-0.5*Math.cos(2*Math.PI*ts[m]/Tm); st+=ts[m]; stt+=ts[m]*ts[m]}
-  for(b=0;b<B;b++){                       // Mittelwert und linearen Trend entfernen, dann fenstern
+  for(m=0;m<M;m++) win[m]*=M/sw;
+  for(b=0;b<B;b++){
     var sx=0,sxt=0; for(m=0;m<M;m++){sx+=X[b*M+m]; sxt+=X[b*M+m]*ts[m]}
     var sl=(M*sxt-st*sx)/(M*stt-st*st), ic=(sx-sl*st)/M;
     for(m=0;m<M;m++) X[b*M+m]=(X[b*M+m]-ic-sl*ts[m])*win[m];
   }
-  var nyq=rate/k/2*0.98, fmax=Math.min(P.fhi,nyq), fmin=Math.min(P.flo,fmax-0.05);
+  var fmax=Math.min(fhi,nyq), fmin=Math.min(flo,fmax-0.05);
   var df=Math.min(1/Tm,Math.max(1/(4*Tm),(fmax-fmin)/400));
   var c=new Float32Array(M), s2=new Float32Array(M);
   function power(f){
@@ -348,7 +342,7 @@ function analyse(){
   }
   var fs=[], Pw=[], f;
   for(f=fmin-df;f<=fmax+df*1.001;f+=df){fs.push(f); Pw.push(f>0.02?power(f):0)}
-  var ref=Pw.slice(), lo=Math.max(0.05,fmin-2), hi=Math.min(nyq,fmax+2);   // Rauschboden auch neben dem Band schätzen
+  var ref=Pw.slice(), lo=Math.max(0.05,fmin-2), hi=Math.min(nyq,fmax+2);
   for(i=0;i<60;i++) ref.push(power(lo+(hi-lo)*(i+0.5)/60));
   ref.sort(function(a,b){return a-b}); var noise=ref[Math.floor(ref.length*0.2)]||1e-12;
   var pk=[];
@@ -356,19 +350,50 @@ function analyse(){
     var a=Pw[i-1], bb=Pw[i], cc=Pw[i+1];
     if(bb>a&&bb>=cc){
       var d=0.5*(a-cc)/(a-2*bb+cc), fp=fs[i]+d*df, hgt=bb-0.25*(a-cc)*d;
-      if(fp>=P.flo-1e-9&&fp<=P.fhi+1e-9&&hgt>30*noise) pk.push({f:fp,p:hgt});
+      if(fp>=flo-1e-9&&fp<=fhi+1e-9&&hgt>8*noise) pk.push({f:fp,p:hgt});
     }
   }
   pk.sort(function(a,b){return b.p-a.p});
   pk=pk.filter(function(q){return q.p>=0.0025*pk[0].p}).slice(0,8);
-  var note='Fenster '+Tm.toFixed(0)+' s · trennt ab '+fmtHz(2/Tm)+' Hz Abstand';
-  if(P.fhi>nyq) note+=' · Bildrate reicht nur bis '+fmtHz(nyq)+' Hz';
+  return {pk:pk,Tm:Tm,nyq:nyq,flo:flo,fhi:fhi};
+}
+var worker=null, busy=false;
+try{
+  var wsrc=spectrumPeaks.toString()+';onmessage=function(e){var d=e.data;postMessage(spectrumPeaks(d.ts,d.X,d.M,d.B,d.flo,d.fhi,d.nyq))}';
+  worker=new Worker(URL.createObjectURL(new Blob([wsrc],{type:'text/javascript'})));
+  worker.onmessage=function(e){busy=false; showPeaks(e.data)};
+  worker.onerror=function(){worker=null; busy=false};
+}catch(e){worker=null}
+
+function showPeaks(r){
+  var el=$('peaks'), pk=r.pk;
+  var note='Fenster '+r.Tm.toFixed(0)+' s · trennt ab '+fmtHz(2/r.Tm)+' Hz Abstand';
+  if(r.fhi>r.nyq) note+=' · Bildrate reicht nur bis '+fmtHz(r.nyq)+' Hz';
   $('winLbl').textContent=note;
   if(!pk.length){el.innerHTML='<li class="none">Kein klares Signal im Band.</li>'; $('freq').textContent='–'; return}
   var h='<li class="head"><span>Frequenz</span><span>pro Minute</span><span>Stärke</span></li>';
   pk.forEach(function(q){h+='<li><span>'+fmtHz(q.f)+' Hz</span><span>'+(q.f*60).toFixed(1).replace('.',',')+'</span><span>'+Math.round(100*Math.sqrt(q.p/pk[0].p))+' %</span></li>'});
   el.innerHTML=h;
   $('freq').textContent=fmtHz(pk[0].f)+' Hz';
+}
+function analyse(){
+  var el=$('peaks'), M0=hist.length;
+  $('bandLbl').textContent=fmtHz(P.flo)+'–'+fmtHz(P.fhi)+' Hz';
+  var T0=M0>1?hist[M0-1].t-hist[0].t:0, need=Math.min(HIST_S-2,Math.max(4,3/P.flo));
+  if(M0<30||T0<need){
+    el.innerHTML='<li class="none">Sammle Daten: '+T0.toFixed(0)+' von '+need.toFixed(0)+' s</li>';
+    $('winLbl').textContent=''; $('freq').textContent='–'; return;
+  }
+  if(busy) return;
+  var rate=(M0-1)/T0, k=Math.max(1,Math.floor(rate/(4*P.fhi+4))), M=Math.floor(M0/k), off=M0-M*k, B=NSIG;
+  var ts=new Float64Array(M), X=new Float32Array(B*M), m,b,i;
+  for(m=0;m<M;m++){
+    var tt=0; for(i=0;i<k;i++){var hh=hist[off+m*k+i]; tt+=hh.t; for(b=0;b<B;b++) X[b*M+m]+=hh.v[b]}
+    ts[m]=tt/k; for(b=0;b<B;b++) X[b*M+m]/=k;
+  }
+  var nyq=rate/k/2*0.98;
+  if(worker){busy=true; worker.postMessage({ts:ts,X:X,M:M,B:B,flo:P.flo,fhi:P.fhi,nyq:nyq},[ts.buffer,X.buffer])}
+  else showPeaks(spectrumPeaks(ts,X,M,B,P.flo,P.fhi,nyq));
 }
 setInterval(analyse,1000);
 setInterval(drawTrace,250);
@@ -445,7 +470,7 @@ function show(){
 }
 function clearPreset(){document.querySelectorAll('.seg button').forEach(function(b){b.setAttribute('aria-pressed','false')})}
 $('alpha').addEventListener('input',function(e){P.alpha=+e.target.value; clearPreset(); show()});
-$('flo').addEventListener('input',function(e){P.flo=+e.target.value; if(P.fhi<P.flo+0.1)P.fhi=Math.min(50,P.flo+0.1); clearPreset(); show()});
+$('flo').addEventListener('input',function(e){P.flo=+e.target.value; if(P.fhi<P.flo+0.1)P.fhi=Math.min(60,P.flo+0.1); clearPreset(); show()});
 $('fhi').addEventListener('input',function(e){P.fhi=+e.target.value; if(P.flo>P.fhi-0.1)P.flo=Math.max(0.1,P.fhi-0.1); clearPreset(); show()});
 $('size').addEventListener('input',function(e){P.size=+e.target.value; clearPreset(); show(); layout()});
 $('chroma').addEventListener('change',function(e){P.chroma=e.target.checked});
