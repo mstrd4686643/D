@@ -32,7 +32,7 @@ h1{font-size:1.15rem;font-weight:600;margin:0;letter-spacing:.01em}
 </style>
 <header>
   <h1>Schwingungslupe</h1>
-  <span class="sub">v3 · Frequenzliste</span>
+  <span class="sub">v4 · bis 50 Hz</span>
 </header>
 
 <style>
@@ -112,9 +112,9 @@ video{display:none}
   <div class="row"><label for="alpha">Verstärkung</label><output id="alphaV" for="alpha"></output>
     <input id="alpha" type="range" min="1" max="150" step="1"></div>
   <div class="row"><label for="flo">Untere Frequenz</label><output id="floV" for="flo"></output>
-    <input id="flo" type="range" min="0.1" max="10" step="0.05"></div>
+    <input id="flo" type="range" min="0.1" max="49.5" step="0.05"></div>
   <div class="row"><label for="fhi">Obere Frequenz</label><output id="fhiV" for="fhi"></output>
-    <input id="fhi" type="range" min="0.2" max="14" step="0.05"></div>
+    <input id="fhi" type="range" min="0.2" max="50" step="0.05"></div>
   <div class="row"><label for="size">Räumliche Feinheit</label><output id="sizeV" for="size"></output>
     <input id="size" type="range" min="12" max="128" step="4"></div>
   <label class="check" for="chroma"><input id="chroma" type="checkbox"> Farbänderungen mitverstärken</label>
@@ -128,7 +128,7 @@ video{display:none}
 </style>
 <section class="notes">
   <p><b>So klappt es:</b> Handy fest abstellen oder anlehnen, gleichmäßiges Licht, Motiv ruhig halten. Jede Bewegung der Kamera wird mitverstärkt.</p>
-  <p><b>Puls:</b> Gesicht oder Handfläche bildfüllend, 0,8–2 Hz entsprechen 48–120 Schlägen pro Minute. <b>Vibration:</b> Bei 30 Bildern pro Sekunde sind höchstens etwa 14 Hz sichtbar.</p>
+  <p><b>Puls:</b> Gesicht oder Handfläche bildfüllend, 0,8–2 Hz entsprechen 48–120 Schlägen pro Minute. <b>Vibration:</b> Messbar ist höchstens die halbe Bildrate: bei 30 Bildern pro Sekunde etwa 15 Hz, bei 60 etwa 30 Hz. Für 50 Hz braucht die Kamera mindestens 100 Bilder pro Sekunde; die Frequenzliste zeigt an, wie weit die aktuelle Bildrate reicht.</p>
   <p>Verfahren nach Wu et al., MIT CSAIL, SIGGRAPH 2012 (lineare Variante): räumlich glätten, jeden Bildpunkt zeitlich bandpassfiltern, das Ergebnis verstärkt zum Original addieren. Alles wird auf dem Gerät gerechnet, kein Bild verlässt den Browser.</p>
 </section>
 
@@ -151,7 +151,7 @@ var P={alpha:60,flo:0.8,fhi:2,size:24,chroma:true,on:true};
 var PRESETS={
   puls:{alpha:60,flo:0.8,fhi:2,size:24,chroma:true},
   atmung:{alpha:20,flo:0.15,fhi:0.6,size:64,chroma:false},
-  vibration:{alpha:25,flo:2,fhi:8,size:96,chroma:false}
+  vibration:{alpha:25,flo:2,fhi:50,size:96,chroma:false}
 };
 
 var src=null, kind='demo', srcW=320, srcH=240, stream=null, facing='environment', blobUrl=null;
@@ -410,7 +410,7 @@ function startLive(){
     return;
   }
   stopAll(); say('Kamera wird geöffnet …');
-  navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}}})
+  navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:640},height:{ideal:480},frameRate:{ideal:120}}})
   .then(function(s){
     stream=s; vid.onerror=null;
     vid.onloadedmetadata=function(){
@@ -445,7 +445,7 @@ function show(){
 }
 function clearPreset(){document.querySelectorAll('.seg button').forEach(function(b){b.setAttribute('aria-pressed','false')})}
 $('alpha').addEventListener('input',function(e){P.alpha=+e.target.value; clearPreset(); show()});
-$('flo').addEventListener('input',function(e){P.flo=+e.target.value; if(P.fhi<P.flo+0.1)P.fhi=Math.min(14,P.flo+0.1); clearPreset(); show()});
+$('flo').addEventListener('input',function(e){P.flo=+e.target.value; if(P.fhi<P.flo+0.1)P.fhi=Math.min(50,P.flo+0.1); clearPreset(); show()});
 $('fhi').addEventListener('input',function(e){P.fhi=+e.target.value; if(P.flo>P.fhi-0.1)P.flo=Math.max(0.1,P.fhi-0.1); clearPreset(); show()});
 $('size').addEventListener('input',function(e){P.size=+e.target.value; clearPreset(); show(); layout()});
 $('chroma').addEventListener('change',function(e){P.chroma=e.target.checked});
